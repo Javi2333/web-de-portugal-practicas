@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="preload" as="image" href="images/hero/estancos-1024.webp" imagesrcset="images/hero/estancos-640.webp 640w, images/hero/estancos-1024.webp 1024w" imagesizes="100vw" fetchpriority="high" />
+  <link rel="preload" as="image" href="images/hero/general-1920.webp" imagesrcset="images/hero/general-800.webp 800w, images/hero/general-1920.webp 1920w" imagesizes="100vw" fetchpriority="high" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="page-home">
@@ -20,7 +20,8 @@
   <main id="main">
 
     <!-- ===== 1. CARRUSEL PRINCIPAL =====
-         Imágenes: images/hero/<nombre>-1024.webp (escritorio) y -640.webp (móvil).
+         Imágenes: images/hero/<nombre>-1920.webp (escritorio, 16:9) y -800.webp (móvil, 2:3).
+         Fotos reales de Unsplash (licencia libre, uso comercial): créditos en images/hero/CREDITOS.md.
          Para usar tus imágenes definitivas, sustituye esos archivos (recomendado: apaisadas,
          mínimo 1920×1080) o cambia las rutas de cada diapositiva. Solo la primera carga al
          entrar; el resto usan data-src y se cargan después (home.js). -->
@@ -29,8 +30,8 @@
 
         <article class="hm-slide is-active" aria-roledescription="diapositiva" aria-label="1 de 5">
           <picture>
-            <source media="(max-width: 700px)" srcset="images/hero/estancos-640.webp" />
-            <img class="hm-slide-img" src="images/hero/estancos-1024.webp" alt="" fetchpriority="high" />
+            <source media="(max-width: 700px)" srcset="images/hero/general-800.webp" />
+            <img class="hm-slide-img" src="images/hero/general-1920.webp" alt="" fetchpriority="high" />
           </picture>
           <div class="sh-wrap hm-slide-content">
             <p class="hm-kicker">Publicidad LED para negocios</p>
@@ -45,8 +46,8 @@
 
         <article class="hm-slide" aria-roledescription="diapositiva" aria-label="2 de 5">
           <picture>
-            <source media="(max-width: 700px)" data-srcset="images/hero/farmacias-640.webp" />
-            <img class="hm-slide-img" data-src="images/hero/farmacias-1024.webp" alt="" />
+            <source media="(max-width: 700px)" data-srcset="images/hero/farmacias-800.webp" />
+            <img class="hm-slide-img" data-src="images/hero/farmacias-1920.webp" alt="" />
           </picture>
           <div class="sh-wrap hm-slide-content">
             <p class="hm-kicker">Farmacias, veterinarias y clínicas</p>
@@ -61,8 +62,8 @@
 
         <article class="hm-slide" aria-roledescription="diapositiva" aria-label="3 de 5">
           <picture>
-            <source media="(max-width: 700px)" data-srcset="images/hero/hosteleria-640.webp" />
-            <img class="hm-slide-img" data-src="images/hero/hosteleria-1024.webp" alt="" />
+            <source media="(max-width: 700px)" data-srcset="images/hero/hosteleria-800.webp" />
+            <img class="hm-slide-img" data-src="images/hero/hosteleria-1920.webp" alt="" />
           </picture>
           <div class="sh-wrap hm-slide-content">
             <p class="hm-kicker">Hostelería</p>
@@ -77,8 +78,8 @@
 
         <article class="hm-slide" aria-roledescription="diapositiva" aria-label="4 de 5">
           <picture>
-            <source media="(max-width: 700px)" data-srcset="images/hero/comercios-640.webp" />
-            <img class="hm-slide-img" data-src="images/hero/comercios-1024.webp" alt="" />
+            <source media="(max-width: 700px)" data-srcset="images/hero/comercios-800.webp" />
+            <img class="hm-slide-img" data-src="images/hero/comercios-1920.webp" alt="" />
           </picture>
           <div class="sh-wrap hm-slide-content">
             <p class="hm-kicker">Comercios</p>
@@ -93,8 +94,8 @@
 
         <article class="hm-slide" aria-roledescription="diapositiva" aria-label="5 de 5">
           <picture>
-            <source media="(max-width: 700px)" data-srcset="images/hero/parking-640.webp" />
-            <img class="hm-slide-img" data-src="images/hero/parking-1024.webp" alt="" />
+            <source media="(max-width: 700px)" data-srcset="images/hero/parking-800.webp" />
+            <img class="hm-slide-img" data-src="images/hero/parking-1920.webp" alt="" />
           </picture>
           <div class="sh-wrap hm-slide-content">
             <p class="hm-kicker">Parking, autoescuelas y más</p>
@@ -107,6 +108,21 @@
           </div>
         </article>
 
+      </div>
+
+      <!-- Acceso al recomendador: fijo sobre el carrusel (no cambia con las diapositivas).
+           En pantallas estrechas se reduce a una píldora en la parte superior. -->
+      <div class="sh-wrap hm-finder-wrap">
+        <a class="hm-finder" href="recomendador.html">
+          <span class="hm-finder-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5" cy="18" r="1.4"/></svg></span>
+          <span class="hm-finder-body">
+            <span class="hm-finder-label">¿No sabes cuál elegir?</span>
+            <strong class="hm-finder-title">Encuentra tu letrero ideal</strong>
+            <span class="hm-finder-text">Responde 5 preguntas sobre tu negocio y te recomendamos los modelos que mejor encajan.</span>
+            <span class="hm-finder-meta">5 preguntas · 1 minuto · sin registro</span>
+          </span>
+          <svg class="hm-finder-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
       </div>
 
       <div class="sh-wrap hm-hero-controls">
@@ -133,10 +149,13 @@
       <div class="sh-wrap">
         <header class="hm-head">
           <div>
-            <p class="hm-eyebrow">Ofertas especiales</p>
+            <p class="hm-eyebrow">Ofertas especiales <span class="hm-eyebrow-tag" id="hmOffersStat" hidden></span></p>
             <h2 class="hm-title">Productos en oferta</h2>
           </div>
-          <a class="hm-link" href="produtos.html">Ver todos los productos <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <div class="hm-head-aside">
+            <p class="hm-head-sub">Precios con el descuento ya aplicado, el mismo que pagarás al finalizar la compra.</p>
+            <a class="hm-link" href="produtos.html">Ver todos los productos <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          </div>
         </header>
         <ul class="hm-products" id="hmOffersList"></ul>
       </div>
@@ -150,7 +169,10 @@
             <p class="hm-eyebrow">Soluciones por sector</p>
             <h2 class="hm-title">¿Qué tipo de negocio tienes?</h2>
           </div>
-          <a class="hm-link" href="produtos.html">Ver todo el catálogo <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <div class="hm-head-aside">
+            <p class="hm-head-sub">Elige tu sector y te mostramos los letreros que mejor funcionan en él.</p>
+            <a class="hm-link" href="produtos.html">Ver todo el catálogo <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          </div>
         </header>
 
         <ul class="hm-sectors">
@@ -190,7 +212,10 @@
             <p class="hm-eyebrow">Destacados</p>
             <h2 class="hm-title">Los más solicitados</h2>
           </div>
-          <a class="hm-link" href="produtos.html">Ver todos los productos <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <div class="hm-head-aside">
+            <p class="hm-head-sub">Los modelos que más eligen nuestros clientes, configurables en tamaño y color.</p>
+            <a class="hm-link" href="produtos.html">Ver todos los productos <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          </div>
         </header>
 
         <ul class="hm-products">

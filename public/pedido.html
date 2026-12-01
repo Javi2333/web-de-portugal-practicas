@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mi pedido | ledparatodos</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="page-light">
+
+  <script src="header.js"></script>
+
+  <main id="main" tabindex="-1">
+
+    <section class="ct-hero">
+      <div class="sh-wrap">
+        <nav aria-label="Ruta de navegación"><ol class="ct-crumbs"><li><a href="index.html">Inicio</a></li><li aria-current="page">Mi pedido</li></ol></nav>
+        <h1 class="ct-title" id="poTitle">Mi pedido</h1>
+        <p class="ct-intro" id="poDate"></p>
+      </div>
+    </section>
+
+    <section class="co-body">
+      <div class="sh-wrap">
+        <div class="co-alert" id="poError" role="alert" hidden></div>
+        <p class="po-loading" id="poLoading">Cargando tu pedido…</p>
+
+        <div class="po-layout" id="poContent" hidden>
+          <div class="po-main">
+            <section class="ac-card po-card" aria-labelledby="poStatusTitle">
+              <h2 class="po-h2" id="poStatusTitle">Estado del pedido</h2>
+              <p class="po-status-text" id="poStatusText"></p>
+              <ol class="po-steps" id="poSteps"></ol>
+              <div class="po-ship" id="poShip" hidden></div>
+            </section>
+
+            <section class="ac-card po-card" aria-labelledby="poItemsTitle">
+              <h2 class="po-h2" id="poItemsTitle">Productos</h2>
+              <ul class="po-items" id="poItems"></ul>
+              <dl class="po-totals" id="poTotals"></dl>
+            </section>
+          </div>
+
+          <aside class="po-side">
+            <section class="ac-card po-card">
+              <h2 class="po-h2">Envío a</h2>
+              <p class="po-address" id="poAddress"></p>
+            </section>
+            <section class="ac-card po-card">
+              <h2 class="po-h2">¿Alguna duda?</h2>
+              <p class="po-help">Escríbenos indicando la referencia de tu pedido y te responderemos lo antes posible.</p>
+              <a class="hm-btn hm-btn--dark po-help-btn" id="poContact" href="contacto.html">Contactar</a>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="footer.js"></script>
+
+  <script src="config.js"></script>
+  <script src="main.js"></script>
+  <script src="pedido.js"></script>
+</body>
+</html>

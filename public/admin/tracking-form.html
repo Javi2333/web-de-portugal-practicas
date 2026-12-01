@@ -23,16 +23,16 @@
   <div class="admin-main">
     <div class="admin-topbar">
       <div class="admin-topbar-left">
-        <button class="sidebar-toggle-btn" onclick="openSidebar()">
+        <button class="sidebar-toggle-btn" onclick="openSidebar()" aria-label="Abrir menú">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
           </svg>
         </button>
-        <a href="orders.html" style="color:var(--text-muted);font-size:0.85rem;text-decoration:none;display:flex;align-items:center;gap:6px">
+        <a href="orders.html" class="tf-back">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-          Volver a pedidos
+          Pedidos
         </a>
-        <span class="admin-page-title" id="pageTitle">Enviar seguimiento</span>
+        <span class="admin-page-title" id="pageTitle">Marcar como enviado</span>
       </div>
     </div>
 
@@ -46,6 +46,7 @@
 <script src="admin.js"></script>
 <script>
 let _order = null;
+let _sending = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
   renderSidebar('orders');
@@ -56,174 +57,166 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadOrder();
 });
 
+function fail(msg) {
+  document.getElementById('adminContent').innerHTML =
+    `<p style="color:#ff6666;padding:40px;text-align:center">${escAdmin(msg)}</p>`;
+}
+
 async function loadOrder() {
-  const params  = new URLSearchParams(window.location.search);
-  const orderId = params.get('id');
-
-  if (!orderId) {
-    document.getElementById('adminContent').innerHTML =
-      '<p style="color:#ff6666;padding:40px;text-align:center">No se indicó ningún pedido.</p>';
-    return;
-  }
-
+  const orderId = new URLSearchParams(window.location.search).get('id');
+  if (!orderId) return fail('No se indicó ningún pedido.');
   try {
-    const rows = await _sbFetch('/orders?id=eq.' + orderId + '&select=*&limit=1');
+    const [rows, shipment, carriers] = await Promise.all([
+      _sbFetch('/orders?id=eq.' + encodeURIComponent(orderId) + '&select=*&limit=1'),
+      adminGetShipmentByOrderId(orderId).catch(() => null),
+      adminGetCarriers()
+    ]);
     _order = rows && rows[0];
-    if (!_order) {
-      document.getElementById('adminContent').innerHTML =
-        '<p style="color:#ff6666;padding:40px;text-align:center">Pedido no encontrado.</p>';
-      return;
-    }
-
-    document.getElementById('pageTitle').textContent =
-      'Seguimiento — ' + (_order.order_reference || '#' + _order.id);
-
-    // Pre-rellenar si ya hay un envío guardado
-    let shipment = null;
-    try {
-      const sh = await _sbFetch('/shipments?order_id=eq.' + orderId + '&limit=1');
-      shipment = sh && sh[0] ? sh[0] : null;
-    } catch(e) {}
-
-    renderForm(_order, shipment);
-  } catch(e) {
-    document.getElementById('adminContent').innerHTML =
-      '<p style="color:#ff6666;padding:40px;text-align:center">Error: ' + e.message + '</p>';
+    if (!_order) return fail('Pedido no encontrado.');
+    document.getElementById('pageTitle').textContent = 'Marcar como enviado — ' + (_order.order_reference || '');
+    renderForm(_order, shipment, carriers);
+  } catch (e) {
+    fail('No se pudo cargar el pedido: ' + e.message);
   }
 }
 
-function renderForm(order, shipment) {
+function carrierSelect(carriers, current) {
+  const groups = [['es', 'España'], ['pt', 'Portugal'], ['int', 'Internacional']];
+  const known = carriers.find(c => c.name === current);
+  const opts = groups.map(([code, label]) => `<optgroup label="${label}">` +
+    carriers.filter(c => c.country === code)
+      .map(c => `<option value="${escAdmin(c.id)}"${known && known.id === c.id ? ' selected' : ''}>${escAdmin(c.name)}</option>`).join('') +
+    '</optgroup>').join('');
+  return `<select class="form-select" id="fCarrier" onchange="toggleOther()" required>
+      <option value=""${!current ? ' selected' : ''} disabled>Elige la empresa de transporte…</option>
+      ${opts}
+      <option value="__otra"${current && !known ? ' selected' : ''}>Otra empresa (escribir el nombre)</option>
+    </select>
+    <input class="form-input tf-other" id="fCarrierOther" placeholder="Nombre de la empresa de transporte" maxlength="60"
+           value="${current && !known ? escAdmin(current) : ''}" ${current && !known ? '' : 'hidden'} autocomplete="off"/>`;
+}
+
+function renderForm(order, shipment, carriers) {
+  const alreadySent = shipment && shipment.tracking_email_sent;
+  const blocked = order.status === 'cancelled' ? 'Este pedido está cancelado.'
+    : !order.customer_email ? 'Este pedido no tiene email de cliente.' : '';
+
   document.getElementById('adminContent').innerHTML = `
-    <div style="max-width:600px">
-
-      <!-- Datos del pedido (solo lectura) -->
-      <div class="admin-card" style="margin-bottom:1.5rem;padding:20px 24px">
-        <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:14px">Datos del pedido</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:0.875rem">
-          <div>
-            <div class="form-label">Referencia</div>
-            <strong style="color:var(--white)">${order.order_reference || ('#' + order.id)}</strong>
-          </div>
-          <div>
-            <div class="form-label">Total</div>
-            <strong style="color:var(--primary-light)">${fmtPrice(order.total)}</strong>
-          </div>
-          <div>
-            <div class="form-label">Cliente</div>
-            <span style="color:var(--text)">${order.customer_name || '—'}</span>
-          </div>
-          <div>
-            <div class="form-label">Email del cliente</div>
-            <span style="color:var(--text)">${order.customer_email || '—'}</span>
-          </div>
+    <div class="tf-wrap">
+      <div class="admin-card tf-card">
+        <div class="tf-summary">
+          <div><div class="form-label">Pedido</div><strong>${escAdmin(order.order_reference || '—')}</strong></div>
+          <div><div class="form-label">Estado</div>${orderBadge(order.status)}</div>
+          <div><div class="form-label">Cliente</div>${escAdmin(order.customer_name || '—')}</div>
+          <div><div class="form-label">Se enviará a</div>${escAdmin(order.customer_email || '—')}</div>
         </div>
       </div>
 
-      <!-- Formulario de seguimiento -->
-      <div class="admin-card" style="padding:24px">
-        <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:20px">Información de envío</div>
+      <form class="admin-card tf-card" id="shipForm" onsubmit="send(event)" novalidate>
+        <p class="tf-intro">Cuando entregues el paquete al transportista, indica la empresa y el número de seguimiento.
+          El cliente recibirá un correo con estos datos y un botón para seguir su envío.</p>
+
+        ${alreadySent ? `<div class="tf-note">Ya se envió el seguimiento de este pedido${shipment.tracking_email_sent_at ? ' el ' + fmtDate(shipment.tracking_email_sent_at) : ''}.
+          Si lo vuelves a enviar, el cliente recibirá otro correo con los datos nuevos.</div>` : ''}
 
         <div class="form-group">
-          <label class="form-label">Empresa de transporte *</label>
-          <input class="form-input" id="fCarrier" placeholder="Ej: Correos, MRW, SEUR, DHL…" value="${shipment?.carrier || ''}" autocomplete="off"/>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Número de seguimiento *</label>
-          <input class="form-input" id="fNumber" placeholder="Ej: ES123456789ES" value="${shipment?.tracking_number || ''}" autocomplete="off"/>
+          <label class="form-label" for="fCarrier">Empresa de transporte</label>
+          ${carrierSelect(carriers, shipment?.carrier || '')}
         </div>
 
         <div class="form-group">
-          <label class="form-label">URL de seguimiento <span style="font-weight:400;color:var(--text-muted)">(opcional)</span></label>
-          <input class="form-input" id="fUrl" type="url" placeholder="https://www.correos.es/seguimiento?tracking=…" value="${shipment?.tracking_url || ''}"/>
+          <label class="form-label" for="fNumber">Número de seguimiento</label>
+          <input class="form-input tf-number" id="fNumber" placeholder="Ej: PK123456789ES" maxlength="60"
+                 value="${escAdmin(shipment?.tracking_number || '')}" autocomplete="off" required/>
         </div>
 
-        <div class="form-group">
-          <label class="form-label">Mensaje para el cliente <span style="font-weight:400;color:var(--text-muted)">(opcional)</span></label>
-          <textarea class="form-input" id="fMessage" rows="3" placeholder="Ej: Tu pedido saldrá esta tarde…" style="resize:vertical;min-height:80px"></textarea>
-        </div>
+        <div id="fMsg" class="tf-msg" role="status" aria-live="polite" hidden></div>
 
-        <!-- Mensaje de estado -->
-        <div id="fMsg" style="display:none;font-size:0.85rem;padding:10px 14px;border-radius:8px;margin-bottom:16px"></div>
-
-        <!-- Botones -->
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <button class="btn-admin btn-admin-ghost" onclick="history.back()" style="flex:1;min-width:100px">
-            Cancelar
-          </button>
-          <button class="btn-admin btn-admin-ghost" id="btnSave" onclick="guardar(false)" style="flex:1;min-width:100px">
-            Guardar
-          </button>
-          <button class="btn-admin btn-admin-primary" id="btnSend" onclick="guardar(true)" style="flex:2;min-width:180px">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            Guardar y enviar email
-          </button>
-        </div>
-      </div>
-
+        <button type="submit" class="btn-admin btn-admin-primary tf-send" id="btnSend" ${blocked ? 'disabled' : ''}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span>${alreadySent ? 'Reenviar email al cliente' : 'Enviar email al cliente'}</span>
+        </button>
+        ${blocked ? `<p class="tf-blocked">${escAdmin(blocked)}</p>` : ''}
+      </form>
     </div>`;
 }
 
-function showMsg(msg, isError) {
-  const el = document.getElementById('fMsg');
-  el.textContent = msg;
-  el.style.background = isError ? 'rgba(255,68,68,0.1)' : 'rgba(0,200,100,0.1)';
-  el.style.color  = isError ? '#ff6666' : '#00c864';
-  el.style.border = isError ? '1px solid rgba(255,68,68,0.25)' : '1px solid rgba(0,200,100,0.25)';
-  el.style.display = 'block';
+function toggleOther() {
+  const other = document.getElementById('fCarrierOther');
+  const isOther = document.getElementById('fCarrier').value === '__otra';
+  other.hidden = !isOther;
+  if (isOther) other.focus();
 }
 
-async function guardar(sendEmail) {
-  const carrier  = document.getElementById('fCarrier').value.trim();
-  const tracking = document.getElementById('fNumber').value.trim();
-  const url      = document.getElementById('fUrl').value.trim();
-  const message  = document.getElementById('fMessage').value.trim();
+function showMsg(kind, html) {
+  const el = document.getElementById('fMsg');
+  el.className = 'tf-msg tf-msg--' + kind;
+  el.innerHTML = html;
+  el.hidden = false;
+}
 
-  if (!carrier || !tracking) {
-    showMsg('Rellena al menos la empresa de transporte y el número de seguimiento.', true);
-    return;
-  }
-  if (sendEmail && !_order.customer_email) {
-    showMsg('Este pedido no tiene email de cliente. No se puede enviar el correo.', true);
-    return;
-  }
+function setBusy(busy, label) {
+  const btn = document.getElementById('btnSend');
+  btn.disabled = busy;
+  btn.querySelector('span').textContent = label;
+}
 
-  const btnSave = document.getElementById('btnSave');
-  const btnSend = document.getElementById('btnSend');
-  btnSave.disabled = btnSend.disabled = true;
+async function send(ev) {
+  ev.preventDefault();
+  if (_sending) return;
+  const sel = document.getElementById('fCarrier').value;
+  const carrier = sel === '__otra' ? document.getElementById('fCarrierOther').value.trim() : sel;
+  const number = document.getElementById('fNumber').value.trim();
+  if (!carrier) return showMsg('error', 'Elige la empresa de transporte.');
+  if (number.length < 4) return showMsg('error', 'Escribe el número de seguimiento.');
+
+  _sending = true;
+  setBusy(true, 'Enviando…');
+  showMsg('info', 'Enviando el correo y esperando la confirmación de entrega…');
+  const to = escAdmin(_order.customer_email);
 
   try {
-    await adminUpsertShipment(_order.id, {
-      carrier,
-      tracking_number: tracking,
-      tracking_url:    url || null,
-      shipping_status: 'shipped',
-      shipped_at:      new Date().toISOString()
-    });
-
-    if (sendEmail) {
-      await adminSendTrackingEmail({
-        orderId:        _order.id,
-        to:             _order.customer_email,
-        customerName:   _order.customer_name   || '',
-        orderReference: _order.order_reference || ('#' + _order.id),
-        carrier,
-        trackingNumber: tracking,
-        trackingUrl:    url || null,
-        message:        message || null
-      });
-      showMsg('Seguimiento guardado y email enviado al cliente.', false);
+    const { email } = await adminShipOrder(_order.id, carrier, number);
+    if (email.state === 'failed') {
+      showMsg('error', `<strong>El email no le ha llegado al cliente.</strong> ${escAdmin(email.message || 'El servidor de correo del cliente lo ha rechazado. Revisa que su dirección sea correcta.')}
+        <br><span class="tf-sub">El envío sí ha quedado guardado y el pedido figura como enviado.</span>`);
+      setBusy(false, 'Reintentar el envío del email');
+    } else if (email.state === 'delivered') {
+      delivered(to);
     } else {
-      showMsg('Seguimiento guardado correctamente.', false);
+      showMsg('info', 'Correo enviado. Esperando a que el servidor de correo del cliente confirme la entrega…');
+      await waitForDelivery(email.id, to);
     }
-
-    try { await adminUpdateOrderStatus(_order.id, 'shipped'); } catch(e) {}
-
-  } catch(err) {
-    showMsg(err.message, true);
+  } catch (e) {
+    showMsg('error', escAdmin(e.message));
+    setBusy(false, 'Enviar email al cliente');
   } finally {
-    btnSave.disabled = btnSend.disabled = false;
+    _sending = false;
   }
+}
+
+function delivered(to) {
+  showMsg('ok', `<strong>Email enviado con éxito.</strong> Le ha llegado a ${to}. El pedido figura ya como enviado.`);
+  setBusy(true, 'Email entregado');
+  document.querySelector('.tf-send').insertAdjacentHTML('afterend',
+    '<a class="btn-admin btn-admin-ghost tf-done" href="orders.html">Volver a pedidos</a>');
+}
+
+// Se sigue comprobando durante un minuto; algunos servidores de correo tardan en confirmar.
+async function waitForDelivery(emailId, to) {
+  for (let i = 0; i < 15; i++) {
+    await new Promise(r => setTimeout(r, 4000));
+    const { state } = await adminEmailStatus(emailId).catch(() => ({ state: 'pending' }));
+    if (state === 'delivered') return delivered(to);
+    if (state === 'failed') {
+      showMsg('error', `<strong>El email no le ha llegado al cliente.</strong> Su servidor de correo lo ha rechazado: revisa que ${to} sea correcto.
+        <br><span class="tf-sub">El envío sí ha quedado guardado y el pedido figura como enviado.</span>`);
+      return setBusy(false, 'Reintentar el envío del email');
+    }
+  }
+  showMsg('warn', `<strong>Correo enviado, pero aún sin confirmar.</strong> El servidor de correo de ${to} todavía no ha confirmado la entrega.
+    Suele tardar unos minutos. El envío ha quedado guardado.`);
+  setBusy(false, 'Reenviar email al cliente');
 }
 </script>
 </body>

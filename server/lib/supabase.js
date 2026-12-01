@@ -63,6 +63,45 @@ async function sbGetUserFromToken(token) {
   return user?.id ? user : null;
 }
 
+// ── Supabase Auth (API de administración, solo con la service key) ──
+
+// Todas las cuentas registradas, también las que aún no han confirmado el email.
+async function sbListAuthUsers() {
+  const users = [];
+  for (let page = 1; page <= 50; page++) {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=200`, { headers: serviceHeaders() });
+    if (!res.ok) throw new Error('Supabase Auth listado: ' + await res.text());
+    const batch = (await res.json()).users || [];
+    users.push(...batch);
+    if (batch.length < 200) break;
+  }
+  return users;
+}
+
+// Marca el email de una cuenta como confirmado (el cliente ya puede iniciar sesión).
+async function sbConfirmUserEmail(userId) {
+  if (!isUuid(userId)) throw new Error('Usuario no válido');
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+    method:  'PUT',
+    headers: serviceHeaders(),
+    body:    JSON.stringify({ email_confirm: true })
+  });
+  if (!res.ok) throw new Error('Supabase Auth confirmar email: ' + await res.text());
+  return res.json();
+}
+
+// Crea los perfiles que falten (cliente normal), sin tocar los que ya existen.
+async function sbEnsureProfiles(rows) {
+  if (!rows.length) return [];
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?on_conflict=id`, {
+    method:  'POST',
+    headers: serviceHeaders({ 'Prefer': 'resolution=ignore-duplicates,return=representation' }),
+    body:    JSON.stringify(rows)
+  });
+  if (!res.ok) throw new Error('Supabase crear perfiles: ' + await res.text());
+  return res.json();
+}
+
 function isUuid(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
@@ -74,5 +113,8 @@ module.exports = {
   sbInsert,
   sbPatch,
   sbGetUserRole,
-  sbGetUserFromToken
+  sbGetUserFromToken,
+  sbListAuthUsers,
+  sbConfirmUserEmail,
+  sbEnsureProfiles
 };

@@ -199,8 +199,8 @@ function fmtDate(s) {
 // ── Badges de estado ──────────────────────────────────────────────────
 
 const ORDER_STATUS = {
-  pending:    { label: 'Pendiente',   cls: 'badge-amber'  },
-  processing: { label: 'Procesando',  cls: 'badge-blue'   },
+  pending:    { label: 'Pendiente de pago', cls: 'badge-amber'  },
+  processing: { label: 'Pagado · en preparación', cls: 'badge-blue' },
   shipped:    { label: 'Enviado',     cls: 'badge-purple' },
   delivered:  { label: 'Entregado',   cls: 'badge-green'  },
   cancelled:  { label: 'Cancelado',   cls: 'badge-red'    },
@@ -292,29 +292,22 @@ async function adminGetShipmentByOrderId(orderId) {
   return rows && rows.length ? rows[0] : null;
 }
 
-async function adminUpsertShipment(orderId, data) {
-  const existing = await adminGetShipmentByOrderId(orderId);
-  if (existing && existing.id) {
-    const fields = { ...data };
-    delete fields.order_id;
-    return await _sbFetch('/shipments?id=eq.' + existing.id, { method: 'PATCH', body: JSON.stringify(fields) });
-  }
-  return await _sbFetch('/shipments', { method: 'POST', body: JSON.stringify({ order_id: orderId, ...data }) });
+// Transportistas del desplegable (server/lib/carriers.js)
+async function adminGetCarriers() {
+  return await _adminApi('/admin/carriers');
 }
 
-async function adminSendTrackingEmail(payload) {
-  const session = _getSession();
-  const res = await fetch('/admin/send-tracking-email', {
-    method:  'POST',
-    headers: {
-      'Content-Type':  'application/json',
-      'Authorization': 'Bearer ' + (session ? session.access_token : '')
-    },
-    body: JSON.stringify(payload)
+// Guarda el envío, marca el pedido como enviado y manda el email al cliente.
+// Devuelve { email: { id, state: 'delivered' | 'pending' | 'failed', message } }
+async function adminShipOrder(orderId, carrier, trackingNumber) {
+  return await _adminApi('/admin/orders/' + encodeURIComponent(orderId) + '/ship', {
+    method: 'POST',
+    body: JSON.stringify({ carrier, trackingNumber })
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Error al enviar el email');
-  return data;
+}
+
+async function adminEmailStatus(emailId) {
+  return await _adminApi('/admin/emails/' + encodeURIComponent(emailId) + '/status');
 }
 
 async function adminGetOrderItems(orderId) {
@@ -338,12 +331,38 @@ async function adminUpdateOrderStatus(orderId, status) {
 
 // ── CLIENTES ──────────────────────────────────────────────────────────
 
+// Incluye las cuentas con el email sin confirmar (las lista el servidor con la API de Supabase Auth)
 async function adminGetCustomers() {
-  return await _sbFetch('/profiles?order=created_at.desc&select=id,email,full_name,phone,role,created_at');
+  return await _adminApi('/admin/customers');
+}
+
+async function adminConfirmEmail(userId) {
+  return await _adminApi('/admin/users/' + encodeURIComponent(userId) + '/confirm-email', { method: 'POST' });
+}
+
+// Llamadas al servidor propio con el token del admin (rutas protegidas con requireAdmin).
+async function _adminApi(path, opts = {}) {
+  const session = _getSession();
+  const res = await fetch(path, {
+    ...opts,
+    headers: {
+      'Content-Type':  'application/json',
+      'Authorization': 'Bearer ' + (session ? session.access_token : ''),
+      ...(opts.headers || {})
+    }
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
+  return data;
+}
+
+// Roles y descuentos definidos en server/lib/roles.js
+async function adminGetRoles() {
+  return await _adminApi('/admin/roles');
 }
 
 async function adminUpdateUserRole(userId, role) {
-  return await _sbFetch('/profiles?id=eq.' + userId, {
+  return await _adminApi('/admin/users/' + encodeURIComponent(userId) + '/role', {
     method: 'PATCH',
     body: JSON.stringify({ role })
   });
@@ -352,7 +371,7 @@ async function adminUpdateUserRole(userId, role) {
 // ── ENVÍOS ────────────────────────────────────────────────────────────
 
 async function adminGetShipments() {
-  return await _sbFetch('/shipments?order=created_at.desc&select=id,order_id,carrier,tracking_number,status,shipped_at,delivered_at,created_at');
+  return await _sbFetch('/shipments?order=created_at.desc&select=id,order_id,carrier,tracking_number,shipping_status,shipped_at,delivered_at,created_at,orders(order_reference,customer_name)');
 }
 
 async function adminSaveShipment(data) {

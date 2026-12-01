@@ -352,8 +352,8 @@
   }
 
   const ORDER_STATUS = {
-    pending:    ['Pendiente de confirmar', 'ac-badge--wait'],
-    processing: ['En preparación', 'ac-badge--info'],
+    pending:    ['Pendiente de pago', 'ac-badge--wait'],
+    processing: ['Pagado · en preparación', 'ac-badge--info'],
     shipped:    ['Enviado', 'ac-badge--info'],
     delivered:  ['Entregado', 'ac-badge--ok']
   };
@@ -402,6 +402,7 @@
               <span class="ac-line-price">${formatEuros(Number(i.total_price) || 0)}</span></li>`).join('')}
           </ul>
           ${ship}
+          ${o.link ? `<a class="ac-order-link" href="${escHtml(o.link)}">Ver pedido y seguimiento</a>` : ''}
         </article>`;
     }).join('');
   }

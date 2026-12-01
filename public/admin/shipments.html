@@ -37,7 +37,7 @@
 
     <div class="admin-content">
       <div class="admin-filters">
-        <input type="search" class="admin-search" id="shipmentSearch" placeholder="Buscar por pedido o tracking…" oninput="filterShipments()"/>
+        <input type="search" class="admin-search" id="shipmentSearch" placeholder="Buscar por pedido, cliente o tracking…" oninput="filterShipments()"/>
         <select class="admin-select" id="shipStatusFilter" onchange="filterShipments()">
           <option value="">Todos los estados</option>
           <option value="pending">Pendiente</option>
@@ -99,8 +99,8 @@ function filterShipments() {
   const q = document.getElementById('shipmentSearch').value.toLowerCase();
   const s = document.getElementById('shipStatusFilter').value;
   const filtered = _allShipments.filter(sh => {
-    const matchQ = !q || String(sh.order_id).includes(q) || (sh.tracking_number||'').toLowerCase().includes(q);
-    const matchS = !s || sh.status === s;
+    const matchQ = !q || (sh.orders?.order_reference || '').toLowerCase().includes(q) || (sh.orders?.customer_name || '').toLowerCase().includes(q) || (sh.tracking_number||'').toLowerCase().includes(q);
+    const matchS = !s || sh.shipping_status === s;
     return matchQ && matchS;
   });
   renderShipmentsTable(filtered);
@@ -116,19 +116,19 @@ function renderShipmentsTable(shipments) {
   }
   tbody.innerHTML = shipments.map(sh => `
     <tr>
-      <td class="text-bold">#${sh.order_id}</td>
-      <td>${sh.carrier || '—'}</td>
+      <td><div class="text-bold">${escAdmin(sh.orders?.order_reference || '—')}</div><div class="text-muted" style="font-size:0.8rem">${escAdmin(sh.orders?.customer_name || '')}</div></td>
+      <td>${escAdmin(sh.carrier || '—')}</td>
       <td>
         ${sh.tracking_number
-          ? `<span style="font-family:monospace;font-size:0.82rem;color:var(--primary-light)">${sh.tracking_number}</span>`
+          ? `<span style="font-family:monospace;font-size:0.82rem;color:var(--primary-light)">${escAdmin(sh.tracking_number)}</span>`
           : '<span class="text-muted">—</span>'}
       </td>
-      <td>${shipBadge(sh.status)}</td>
+      <td>${shipBadge(sh.shipping_status)}</td>
       <td class="text-muted">${fmtDate(sh.shipped_at)}</td>
       <td class="text-muted">${fmtDate(sh.delivered_at)}</td>
       <td>
         <div class="cell-actions">
-          <button class="btn-admin btn-admin-ghost btn-icon" onclick="openEditShipment(${sh.id})" title="Editar">
+          <button class="btn-admin btn-admin-ghost btn-icon" onclick="openEditShipment('${sh.id}')" title="Editar">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           </button>
         </div>
@@ -149,13 +149,13 @@ function openEditShipment(id) {
 function openShipmentModal(sh) {
   const isEdit = !!sh.id;
   const statusOptions = Object.entries(SHIP_STATUS).map(([val, s]) =>
-    `<option value="${val}" ${val === (sh.status || 'pending') ? 'selected' : ''}>${s.label}</option>`).join('');
+    `<option value="${val}" ${val === (sh.shipping_status || 'pending') ? 'selected' : ''}>${s.label}</option>`).join('');
 
   showModal(isEdit ? 'Editar envío' : 'Nuevo envío', `
     ${!isEdit ? `<div class="form-group">
-      <label class="form-label">Pedido # (ID)</label>
-      <input class="form-input" id="shOrderId" type="number" placeholder="ID del pedido" value="${sh.order_id || ''}"/>
-    </div>` : `<p class="text-muted" style="margin-bottom:16px;font-size:0.85rem">Pedido #${sh.order_id}</p>`}
+      <label class="form-label">Referencia del pedido</label>
+      <input class="form-input" id="shOrderId" placeholder="Ej: LPT-2026-AB12CD" value="${escAdmin(sh.order_id || '')}"/>
+    </div>` : `<p class="text-muted" style="margin-bottom:16px;font-size:0.85rem">Pedido ${escAdmin(sh.orders?.order_reference || sh.order_id)}</p>`}
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">Transportista</label>
@@ -184,16 +184,23 @@ function openShipmentModal(sh) {
       const data = {
         carrier:          document.getElementById('shCarrier').value.trim() || null,
         tracking_number:  document.getElementById('shTracking').value.trim() || null,
-        status:           document.getElementById('shStatus').value,
+        shipping_status:  document.getElementById('shStatus').value,
         shipped_at:       document.getElementById('shShippedAt').value || null,
         delivered_at:     document.getElementById('shDeliveredAt').value || null,
       };
       if (isEdit) {
         data.id = sh.id;
       } else {
-        const orderId = parseInt(document.getElementById('shOrderId').value);
-        if (!orderId) { showToast('Introduce el ID del pedido', 'error'); return; }
-        data.order_id = orderId;
+        // Se acepta la referencia (LPT-…) o el id interno del pedido
+        const ref = document.getElementById('shOrderId').value.trim();
+        if (!ref) { showToast('Introduce la referencia del pedido', 'error'); return; }
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
+        let rows;
+        try {
+          rows = await _sbFetch('/orders?select=id&limit=1&' + (isUuid ? 'id=eq.' : 'order_reference=eq.') + encodeURIComponent(isUuid ? ref : ref.toUpperCase()));
+        } catch (e) { showToast('Error: ' + e.message, 'error'); return; }
+        if (!rows || !rows.length) { showToast('No existe ningún pedido con esa referencia', 'error'); return; }
+        data.order_id = rows[0].id;
       }
       try {
         await adminSaveShipment(data);

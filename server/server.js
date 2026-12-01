@@ -4,7 +4,10 @@ const cors    = require('cors');
 const path    = require('path');
 const stripe  = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
-const { hasServiceKey, sbSelect, sbInsert, sbPatch, sbGetUserRole, sbGetUserFromToken } = require('./lib/supabase');
+const {
+  hasServiceKey, sbSelect, sbInsert, sbPatch, sbGetUserRole, sbGetUserFromToken,
+  sbListAuthUsers, sbConfirmUserEmail, sbEnsureProfiles
+} = require('./lib/supabase');
 const { requireAdmin, getBearerToken } = require('./lib/auth');
 const { priceCart, pricedOffers, shippingCostFor, shippingMethodFor, PricingError } = require('./lib/pricing');
 const { parsePriceToEuros, roundEuros } = require('./lib/prices');
@@ -13,8 +16,11 @@ const {
   sendEmail,
   sendNewOrderNotification,
   sendOrderConfirmationToCustomer,
-  sendTrackingEmail
+  sendTrackingEmail,
+  getEmailStatus
 } = require('./lib/email');
+const { resolveCarrier, carrierOptions } = require('./lib/carriers');
+const { verifyOrderToken, orderUrl } = require('./lib/order-link');
 
 const app = express();
 
@@ -22,14 +28,9 @@ const PUBLIC_DIR   = path.join(__dirname, '../public');
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 const IS_PROD      = process.env.NODE_ENV === 'production';
 
-const ROLE_DISCOUNTS = {
-  'colaborador':  5,
-  'profesional':  10,
-  'distribuidor': 15,
-  'cliente20':    20,
-  'cliente25':    25,
-  'cliente30':    30
-};
+const { ROLES, ROLE_DISCOUNTS, ROLE_IDS } = require('./lib/roles');
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Columnas de `products` que el panel admin puede modificar.
 const EDITABLE_PRODUCT_FIELDS = [
@@ -43,6 +44,12 @@ function generateOrderRef() {
   const year   = new Date().getFullYear();
   const suffix = Date.now().toString(36).toUpperCase().slice(-6);
   return `LPT-${year}-${suffix}`;
+}
+
+// Los ids de pedidos, envíos y variantes son UUID en Supabase; los de productos, enteros.
+function parseUuid(value) {
+  const s = String(value ?? '').trim();
+  return UUID_RE.test(s) ? s : null;
 }
 
 function parsePositiveInt(value) {
@@ -117,18 +124,28 @@ app.post('/webhook', express.raw({ type: 'application/json' }), async (req, res)
     return res.status(400).send('Webhook Error: firma no válida');
   }
 
-  if (event.type === 'checkout.session.completed') {
+  if (event.type === 'checkout.session.completed' && event.data.object.payment_status === 'paid') {
     const session = event.data.object;
-    const orderId = parsePositiveInt(session.metadata?.order_id);
-
-    console.log('✅ Pago completado. Stripe session:', session.id, '| Order ID:', orderId);
+    const orderId = parseUuid(session.metadata?.order_id);
+    console.log('✅ Pago completado. Stripe session:', session.id, '| Pedido:', orderId);
 
     if (orderId && hasServiceKey()) {
       try {
-        await sbPatch('orders', `id=eq.${orderId}`, { status: 'processing' });
-        console.log('✅ Pedido #' + orderId + ' actualizado a "processing" en Supabase');
+        // Solo pasa de "pending" a "processing" una vez: si Stripe repite el aviso, no se reenvían los correos.
+        const updated = await sbPatch('orders', `id=eq.${orderId}&status=eq.pending`, { status: 'processing' }, { returnRows: true });
+        if (updated && updated.length) {
+          const order = updated[0];
+          const items = await sbSelect(`order_items?order_id=eq.${orderId}&select=*&order=id.asc`);
+          // Se espera a los correos antes de responder: en Vercel el proceso se detiene al responder.
+          const results = await Promise.allSettled([
+            sendOrderConfirmationToCustomer(order, items, orderUrl(order)),
+            sendNewOrderNotification(order, items)
+          ]);
+          results.forEach(r => r.status === 'rejected' && console.error('Error enviando correo de pedido pagado:', r.reason?.message));
+        }
       } catch (e) {
-        console.error('Error actualizando pedido en Supabase:', e.message);
+        console.error('Error procesando el pago en Supabase:', e.message);
+        return res.status(500).json({ error: 'Error procesando el pedido' });   // Stripe lo reintentará
       }
     }
   }
@@ -227,11 +244,7 @@ app.post('/create-checkout-session', async (req, res) => {
 
     console.log('📦 Pedido #' + orderId + ' (' + orderData.order_reference + ') guardado' + (discountPct ? ` [descuento ${discountPct}% — ${userRole}]` : ''));
 
-    const enrichedOrder = { ...orderData, id: orderId };
-    sendNewOrderNotification(enrichedOrder, orderLines)
-      .catch(e => console.error('Error enviando notificación a empresa:', e.message));
-    sendOrderConfirmationToCustomer(enrichedOrder, orderLines)
-      .catch(e => console.error('Error enviando confirmación al cliente:', e.message));
+    // Los correos (al cliente y a la empresa) se envían cuando Stripe confirma el pago: ver /webhook.
 
     // 2. Construir líneas de Stripe
     const lineItems = orderLines.map(l => ({
@@ -311,11 +324,12 @@ app.get('/api/my-orders', async (req, res) => {
     const ids = orders.map(o => o.id).join(',');
     const [items, shipments] = await Promise.all([
       sbSelect(`order_items?order_id=in.(${ids})&select=order_id,product_id,product_title,variant_label,quantity,total_price&order=id.asc`),
-      sbSelect(`shipments?order_id=in.(${ids})&select=order_id,carrier,tracking_number,status,shipped_at,delivered_at`).catch(() => [])
+      sbSelect(`shipments?order_id=in.(${ids})&select=order_id,carrier,tracking_number,shipping_status,shipped_at,delivered_at`).catch(() => [])
     ]);
 
     res.json(orders.map(o => ({
       ...o,
+      link:     new URL(orderUrl(o)).pathname + new URL(orderUrl(o)).search,   // pedido.html con su firma
       items:    items.filter(i => i.order_id === o.id).map(({ order_id, ...i }) => i),
       shipment: shipments.find(s => s.order_id === o.id) || null
     })));
@@ -328,7 +342,7 @@ app.get('/api/my-orders', async (req, res) => {
 // ── GET /api/order-items/:orderId (admin) ────────────────────────────
 
 app.get('/api/order-items/:orderId', requireAdmin, async (req, res) => {
-  const orderId = parsePositiveInt(req.params.orderId);
+  const orderId = parseUuid(req.params.orderId);
   if (!orderId) return res.status(400).json({ error: 'Pedido no válido' });
 
   try {
@@ -339,33 +353,230 @@ app.get('/api/order-items/:orderId', requireAdmin, async (req, res) => {
   }
 });
 
-// ── POST /admin/send-tracking-email (admin) ──────────────────────────
+// ── Envío del pedido: transportista + nº de seguimiento → email al cliente ──
 
-app.post('/admin/send-tracking-email', requireAdmin, async (req, res) => {
-  const { to, customerName, orderReference, carrier, trackingNumber, trackingUrl, message, orderId } = req.body;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  if (!to || !orderReference || !carrier || !trackingNumber) {
-    return res.status(400).json({ error: 'Faltan campos obligatorios (to, orderReference, carrier, trackingNumber)' });
+// Estado de un correo de Resend → delivered (le ha llegado) | failed (no le llegará) | pending (aún sin respuesta)
+function emailState(lastEvent) {
+  if (['delivered', 'opened', 'clicked'].includes(lastEvent)) return 'delivered';
+  if (['bounced', 'failed', 'complained', 'canceled', 'suppressed'].includes(lastEvent)) return 'failed';
+  return 'pending';
+}
+
+// Traduce los rechazos de Resend a un mensaje que el administrador pueda entender.
+function emailErrorMessage(err) {
+  const msg = String(err?.message || '');
+  if (/testing emails|verify a domain|domain is not verified/i.test(msg)) {
+    return 'El dominio de la tienda aún no está verificado en Resend: de momento solo se pueden enviar correos a la cuenta del propio Resend.';
   }
-  if (!isEmailConfigured()) {
-    return res.status(503).json({ error: 'Servicio de email no configurado (RESEND_API_KEY en server/.env)' });
-  }
+  if (/invalid.*(to|email)/i.test(msg)) return 'La dirección de email del cliente no es válida.';
+  return 'El servicio de correo ha rechazado el envío.';
+}
+
+app.get('/admin/carriers', requireAdmin, (req, res) => {
+  res.json(carrierOptions());
+});
+
+app.post('/admin/orders/:id/ship', requireAdmin, async (req, res) => {
+  const orderId = parseUuid(req.params.id);
+  const carrierInput   = cleanText(req.body?.carrier, 60);
+  const trackingNumber = cleanText(req.body?.trackingNumber, 60).replace(/\s+/g, '');
+  if (!orderId) return res.status(400).json({ error: 'Pedido no válido' });
+  if (!carrierInput) return res.status(400).json({ error: 'Elige la empresa de transporte.' });
+  if (trackingNumber.length < 4) return res.status(400).json({ error: 'Escribe el número de seguimiento.' });
 
   try {
-    const emailData = await sendTrackingEmail({ to, customerName, orderReference, carrier, trackingNumber, trackingUrl, message });
+    const [order] = await sbSelect(`orders?id=eq.${orderId}&select=id,order_reference,status,customer_name,customer_email&limit=1`);
+    if (!order) return res.status(404).json({ error: 'Pedido no encontrado' });
+    if (!EMAIL_RE.test(order.customer_email || '')) return res.status(400).json({ error: 'Este pedido no tiene un email de cliente válido.' });
+    if (order.status === 'cancelled') return res.status(400).json({ error: 'Este pedido está cancelado.' });
 
-    const validOrderId = parsePositiveInt(orderId);
-    if (validOrderId) {
-      sbPatch('shipments', `order_id=eq.${validOrderId}`, { tracking_email_sent: true, tracking_email_sent_at: new Date().toISOString() })
-        .catch(e => console.error('Error actualizando tracking_email_sent:', e.message));
+    const carrier = resolveCarrier(carrierInput);
+    const trackingUrl = carrier.track(trackingNumber);
+
+    // 1. Guardar el envío y marcar el pedido como enviado (el paquete ya ha salido, llegue o no el correo)
+    const [existing] = await sbSelect(`shipments?order_id=eq.${orderId}&select=id,shipped_at&limit=1`);
+    const shipment = {
+      carrier:         carrier.name,
+      tracking_number: trackingNumber,
+      tracking_url:    trackingUrl,
+      shipping_status: 'shipped',
+      shipped_at:      existing?.shipped_at || new Date().toISOString()
+    };
+    if (existing) await sbPatch('shipments', `id=eq.${existing.id}`, shipment);
+    else await sbInsert('shipments', { order_id: orderId, ...shipment });
+    if (['pending', 'processing'].includes(order.status)) {
+      await sbPatch('orders', `id=eq.${orderId}`, { status: 'shipped' });
     }
 
-    console.log(`✅ Email de seguimiento enviado para pedido ${orderReference}`);
-    res.json({ ok: true, emailId: emailData.id });
+    // 2. Enviar el correo
+    if (!isEmailConfigured()) {
+      return res.json({ saved: true, email: { state: 'failed', message: 'El servicio de correo no está configurado (RESEND_API_KEY).' } });
+    }
+    let sent;
+    try {
+      sent = await sendTrackingEmail({
+        to:             order.customer_email,
+        customerName:   order.customer_name,
+        orderReference: order.order_reference,
+        carrierName:    carrier.name,
+        trackingNumber,
+        trackingUrl,
+        directLink:     carrier.direct,
+        orderUrl:       orderUrl(order)
+      });
+    } catch (e) {
+      console.error('Resend rechazó el email de envío:', e.message);
+      return res.json({ saved: true, email: { state: 'failed', message: emailErrorMessage(e) } });
+    }
 
-  } catch (err) {
-    console.error('Error enviando email de seguimiento:', err.message);
-    res.status(500).json({ error: 'No se pudo enviar el email de seguimiento' });
+    // 3. Esperar unos segundos a que el servidor de correo del cliente confirme la entrega
+    let state = 'pending';
+    for (let i = 0; i < 6 && state === 'pending'; i++) {
+      await sleep(1500);
+      state = emailState(await getEmailStatus(sent.id).catch(() => 'sent'));
+    }
+    if (state !== 'failed') {
+      await sbPatch('shipments', `order_id=eq.${orderId}`, { tracking_email_sent: true, tracking_email_sent_at: new Date().toISOString() })
+        .catch(e => console.error('Error marcando el email de seguimiento como enviado:', e.message));
+    }
+    console.log(`📮 Envío de ${order.order_reference} (${carrier.name} ${trackingNumber}) · email: ${state}`);
+    res.json({ saved: true, email: { id: sent.id, state, to: order.customer_email } });
+  } catch (e) {
+    console.error('Error registrando el envío:', e.message);
+    res.status(500).json({ error: 'No se pudo registrar el envío. Inténtalo de nuevo.' });
+  }
+});
+
+// Para seguir comprobando desde el panel si el correo ha llegado
+app.get('/admin/emails/:id/status', requireAdmin, async (req, res) => {
+  const id = String(req.params.id || '');
+  if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Correo no válido' });
+  try {
+    res.json({ state: emailState(await getEmailStatus(id)) });
+  } catch (e) {
+    res.status(502).json({ error: 'No se pudo consultar el estado del correo' });
+  }
+});
+
+// ── GET /api/order-status (público, con el enlace privado del email) ──
+
+app.get('/api/order-status', async (req, res) => {
+  const ref = cleanText(req.query.ref, 40).toUpperCase();
+  const token = String(req.query.t || '');
+  if (!/^LPT-\d{4}-[A-Z0-9]{1,10}$/.test(ref) || !token) return res.status(400).json({ error: 'Enlace no válido.' });
+  if (!hasServiceKey()) return res.status(503).json({ error: 'No se puede consultar el pedido ahora mismo.' });
+
+  try {
+    const [order] = await sbSelect(`orders?order_reference=eq.${encodeURIComponent(ref)}` +
+      '&select=id,order_reference,status,subtotal,shipping_cost,total,created_at,customer_name,notes&limit=1');
+    if (!order || !verifyOrderToken(order.id, token)) {
+      return res.status(404).json({ error: 'No encontramos este pedido. Comprueba que has abierto el enlace completo del correo.' });
+    }
+    const [items, shipments] = await Promise.all([
+      sbSelect(`order_items?order_id=eq.${order.id}&select=product_id,product_title,variant_label,quantity,total_price&order=id.asc`),
+      sbSelect(`shipments?order_id=eq.${order.id}&select=carrier,tracking_number,tracking_url,shipping_status,shipped_at,delivered_at&limit=1`)
+    ]);
+    const address = (String(order.notes || '').match(/^Dirección de envío:\s*(.+)$/m) || [])[1] || '';
+    res.json({
+      reference:     order.order_reference,
+      status:        order.status,
+      created_at:    order.created_at,
+      customer_name: order.customer_name,
+      subtotal:      order.subtotal,
+      shipping_cost: order.shipping_cost,
+      total:         order.total,
+      address,
+      large_format:  /GRAN FORMATO/.test(order.notes || ''),
+      items,
+      shipment:      shipments[0] || null
+    });
+  } catch (e) {
+    console.error('Error consultando el estado del pedido:', e.message);
+    res.status(500).json({ error: 'No se pudo cargar el pedido. Inténtalo de nuevo más tarde.' });
+  }
+});
+
+// ── Roles y tarifas de los clientes (panel admin) ───────────────────
+
+app.get('/admin/roles', requireAdmin, (req, res) => {
+  res.json(ROLES);
+});
+
+// Todas las cuentas registradas, aunque no hayan confirmado el email ni iniciado sesión.
+// A las que aún no tienen perfil se les crea uno de cliente normal, para poder darles una tarifa.
+app.get('/admin/customers', requireAdmin, async (req, res) => {
+  try {
+    const [authUsers, profiles] = await Promise.all([
+      sbListAuthUsers(),
+      sbSelect('profiles?select=id,email,full_name,phone,role,created_at')
+    ]);
+    const byId = new Map(profiles.map(p => [p.id, p]));
+
+    const missing = authUsers.filter(u => !byId.has(u.id)).map(u => ({
+      id:        u.id,
+      email:     u.email,
+      full_name: cleanText(u.user_metadata?.full_name, 120),
+      phone:     cleanText(u.user_metadata?.phone, 30) || null,
+      role:      'customer'
+    }));
+    if (missing.length) {
+      (await sbEnsureProfiles(missing)).forEach(p => byId.set(p.id, p));
+      console.log(`👤 Creados ${missing.length} perfiles de cuentas sin confirmar o sin primer acceso`);
+    }
+
+    const authById = new Map(authUsers.map(u => [u.id, u]));
+    const customers = [...byId.values()].map(p => {
+      const u = authById.get(p.id);
+      return {
+        ...p,
+        email:           p.email || u?.email || '',
+        created_at:      p.created_at || u?.created_at,
+        email_confirmed: Boolean(u?.email_confirmed_at),
+        last_sign_in_at: u?.last_sign_in_at || null
+      };
+    }).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+
+    res.json(customers);
+  } catch (e) {
+    console.error('Error listando clientes:', e.message);
+    res.status(500).json({ error: 'No se pudieron cargar los clientes' });
+  }
+});
+
+// Confirma el email de un cliente desde el panel (por ejemplo, si no le llega el correo).
+app.post('/admin/users/:id/confirm-email', requireAdmin, async (req, res) => {
+  const userId = String(req.params.id || '');
+  if (!UUID_RE.test(userId)) return res.status(400).json({ error: 'Usuario no válido' });
+  try {
+    await sbConfirmUserEmail(userId);
+    console.log(`✉️  Email de ${userId} confirmado manualmente por ${req.user.email}`);
+    res.json({ id: userId, email_confirmed: true });
+  } catch (e) {
+    console.error('Error confirmando email:', e.message);
+    res.status(500).json({ error: 'No se pudo confirmar el email' });
+  }
+});
+
+// Cambia el rol con la service key: no depende de las políticas RLS de `profiles`
+// y solo acepta los roles definidos en lib/roles.js.
+app.patch('/admin/users/:id/role', requireAdmin, async (req, res) => {
+  const userId = String(req.params.id || '');
+  const role   = String(req.body?.role || '');
+  if (!UUID_RE.test(userId)) return res.status(400).json({ error: 'Usuario no válido' });
+  if (!ROLE_IDS.has(role))   return res.status(400).json({ error: 'Rol no válido' });
+  if (userId === req.user.id && role !== 'admin') {
+    return res.status(400).json({ error: 'No puedes quitarte a ti mismo el acceso de administrador.' });
+  }
+  try {
+    const rows = await sbPatch('profiles', `id=eq.${userId}`, { role }, { returnRows: true });
+    if (!rows || !rows.length) return res.status(404).json({ error: 'No se encontró el usuario' });
+    console.log(`👤 Rol de ${userId} cambiado a "${role}" por ${req.user.email}`);
+    res.json({ id: userId, role });
+  } catch (e) {
+    console.error('Error cambiando rol:', e.message);
+    res.status(500).json({ error: 'No se pudo cambiar el rol' });
   }
 });
 

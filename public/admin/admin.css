@@ -633,3 +633,88 @@
   .admin-stats-grid { grid-template-columns: 1fr 1fr; }
   .admin-topbar { padding: 0 16px; }
 }
+
+/* ── Clientes y tarifas (customers.html) ── */
+.cu-intro { max-width: 720px; margin: 0 0 18px; font-size: 0.9rem; line-height: 1.6; color: var(--text-muted); }
+.cu-intro strong { color: var(--text); }
+.cu-tariffs { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.cu-tariff {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 12px 14px; text-align: left; cursor: pointer; font-family: var(--font);
+  background: var(--dark-3); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text);
+  transition: border-color 0.15s, background 0.15s;
+}
+.cu-tariff:hover { border-color: var(--border-light); }
+.cu-tariff.is-active { border-color: var(--primary); background: rgba(0,102,255,0.1); }
+.cu-tariff:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
+.cu-tariff-name { font-size: 0.82rem; font-weight: 600; padding-right: 28px; }
+.cu-tariff-pct { font-size: 0.75rem; color: var(--text-muted); }
+.cu-tariff.is-admin .cu-tariff-pct { color: #bb88ff; }
+.cu-tariff-n { position: absolute; top: 10px; right: 12px; font-size: 1.05rem; font-weight: 700; color: var(--white); }
+.cu-user { display: flex; align-items: center; gap: 10px; }
+.cu-email { font-size: 0.8rem; }
+.cu-phone { color: inherit; text-decoration: none; }
+.cu-phone:hover { color: var(--primary-light); }
+.cu-role-cell { white-space: nowrap; }
+.cu-role { min-width: 230px; padding: 7px 12px; }
+.cu-role.has-discount { border-color: rgba(0,200,100,0.45); color: #4fe39a; }
+.cu-role.is-admin { border-color: rgba(150,80,255,0.5); color: #bb88ff; }
+.cu-role:disabled { cursor: not-allowed; opacity: 0.75; }
+.cu-role option, .cu-role optgroup { background: var(--dark-2); color: var(--text); }
+.cu-me { margin-left: 8px; font-size: 0.72rem; color: var(--text-muted); }
+.cu-change { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; color: var(--text-muted); }
+.cu-change-role { padding: 6px 12px; border-radius: 6px; background: var(--glass-hover); font-size: 0.85rem; font-weight: 600; color: var(--text); }
+.cu-change-role.is-new { background: rgba(0,102,255,0.18); color: var(--white); }
+.cu-change + p, .cu-warn { font-size: 0.9rem; line-height: 1.6; color: var(--text); margin: 0; }
+.cu-warn { padding: 12px 14px; border-radius: var(--radius-sm); background: rgba(255,180,0,0.1); border: 1px solid rgba(255,180,0,0.35); }
+.cu-help { margin-top: 20px; padding: 14px 18px; background: var(--dark-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.875rem; color: var(--text-muted); }
+.cu-help summary { cursor: pointer; font-weight: 600; color: var(--text); }
+.cu-help ul { margin: 12px 0 0; padding-left: 18px; line-height: 1.7; }
+.cu-help strong { color: var(--text); }
+.cu-ids { margin-top: 14px; }
+.cu-ids p { margin: 0 0 8px; }
+.cu-ids table { border-collapse: collapse; }
+.cu-ids td { padding: 4px 18px 4px 0; }
+.cu-ids code { color: var(--primary-light); font-size: 0.82rem; }
+@media (max-width: 600px) {
+  .cu-tariffs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cu-role { min-width: 0; width: 100%; }
+}
+.cu-unconfirmed { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
+.cu-confirm-btn {
+  padding: 2px 8px; font: 600 0.72rem var(--font); color: var(--primary-light); cursor: pointer;
+  background: none; border: 1px solid rgba(51,133,255,0.4); border-radius: 4px;
+}
+.cu-confirm-btn:hover { background: rgba(0,102,255,0.12); }
+.cu-text { margin: 0 0 10px; font-size: 0.9rem; line-height: 1.6; color: var(--text); }
+.cu-check {
+  display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; cursor: pointer;
+  border: 1px solid var(--border-light); border-radius: var(--radius-sm); font-size: 0.85rem; line-height: 1.55; color: var(--text-muted);
+}
+.cu-check strong { color: var(--text); }
+.cu-check input { margin-top: 3px; accent-color: var(--primary); flex-shrink: 0; }
+
+/* ── Marcar como enviado (tracking-form.html) ── */
+.tf-back { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 0.85rem; text-decoration: none; }
+.tf-back:hover { color: var(--white); }
+.tf-wrap { max-width: 620px; display: grid; gap: 16px; }
+.tf-card { padding: 22px 24px; }
+.tf-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; font-size: 0.9rem; color: var(--text); }
+.tf-summary strong { color: var(--white); font-size: 1rem; }
+.tf-intro { margin: 0 0 20px; font-size: 0.9rem; line-height: 1.6; color: var(--text-muted); }
+.tf-note { margin: 0 0 18px; padding: 11px 14px; border-radius: var(--radius-sm); font-size: 0.85rem; line-height: 1.55;
+  background: rgba(255,180,0,0.08); border: 1px solid rgba(255,180,0,0.3); color: var(--text); }
+.tf-other { margin-top: 8px; }
+.tf-number { font-family: Consolas, Menlo, monospace; letter-spacing: 0.03em; }
+.tf-msg { margin: 4px 0 16px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 0.88rem; line-height: 1.55; }
+.tf-msg--info  { background: rgba(0,102,255,0.1);  border: 1px solid rgba(0,102,255,0.3);  color: var(--text); }
+.tf-msg--ok    { background: rgba(0,200,100,0.1);  border: 1px solid rgba(0,200,100,0.35); color: #4fe39a; }
+.tf-msg--warn  { background: rgba(255,180,0,0.1);  border: 1px solid rgba(255,180,0,0.35); color: #ffc94d; }
+.tf-msg--error { background: rgba(255,68,68,0.1);  border: 1px solid rgba(255,68,68,0.3);  color: #ff8080; }
+.tf-msg strong { color: inherit; }
+.tf-sub { color: var(--text-muted); font-size: 0.82rem; }
+.tf-send { width: 100%; justify-content: center; padding: 12px 18px; font-size: 0.95rem; }
+.tf-send:disabled { opacity: 0.6; cursor: default; }
+.tf-done { width: 100%; justify-content: center; margin-top: 10px; text-decoration: none; }
+.tf-blocked { margin: 10px 0 0; font-size: 0.85rem; color: #ff8080; }
+@media (max-width: 600px) { .tf-summary { grid-template-columns: 1fr; } }

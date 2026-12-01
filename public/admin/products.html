@@ -217,10 +217,10 @@ async function openVariants(productId, productTitle) {
       </td>
       <td>
         <div class="cell-actions">
-          <button class="btn-admin btn-admin-ghost btn-icon" onclick="saveVariantRow(${v.id})" title="Guardar">
+          <button class="btn-admin btn-admin-ghost btn-icon" onclick="saveVariantRow('${v.id}')" title="Guardar">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
           </button>
-          <button class="btn-admin btn-admin-danger btn-icon" onclick="deleteVariantRow(${v.id}, ${productId}, '${escHtml(productTitle)}')" title="Eliminar">
+          <button class="btn-admin btn-admin-danger btn-icon" onclick="deleteVariantRow('${v.id}', ${productId}, '${escHtml(productTitle)}')" title="Eliminar">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
           </button>
         </div>

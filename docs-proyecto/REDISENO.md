@@ -118,7 +118,7 @@ Referencia: navegación por sectores inspirada en cuma.es (sin copiar su diseño
 _Se arreglarán al final, cuando el usuario lo pida. Ir añadiendo aquí._
 - Plazo de envío contradictorio: cabecera y ficha dicen "24-48 h a toda España"; el checkout, "3–5 días · España peninsular" (express 1–2 días).
 - El checkout ofrece Portugal, Francia, Italia, Alemania y "Otro" con envío gratis, pero el texto dice "España peninsular".
-- El email de "pedido confirmado" al cliente se envía al crear el pedido, antes de pagar (moverlo al webhook requiere `STRIPE_WEBHOOK_SECRET`).
+- ✅ (2026-11-28) El email de "pago confirmado" sale desde el webhook de Stripe, solo cuando el pago se completa. Requiere `STRIPE_WEBHOOK_SECRET`.
 - Sin webhook, los pedidos pagados se quedan en "pending": en Mi cuenta salen como "Pendiente de confirmar" (también los intentos de pago abandonados) hasta que el admin cambia el estado.
 - Los enlaces a "términos y condiciones" y "política de privacidad" del registro apuntan a "#" (faltan las páginas legales).
 - El perfil se crea desde el navegador con `role: 'customer'`: hay que comprobar en Supabase que RLS impide crear o editar el perfil con otro rol (p. ej. `admin`).

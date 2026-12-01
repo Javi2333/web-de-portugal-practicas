@@ -13,8 +13,11 @@
   const f = form.elements;
 
   // Mensaje prerrellenado desde la ficha de producto
-  const producto = new URLSearchParams(location.search).get('producto');
+  const params   = new URLSearchParams(location.search);
+  const producto = params.get('producto');
+  const pedido   = (params.get('pedido') || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30);   // desde pedido.html
   if (producto && !f.mensaje.value) f.mensaje.value = 'Me interesa el producto: ' + producto.slice(0, 200) + '\n\n';
+  if (pedido && !f.mensaje.value) f.mensaje.value = 'Consulta sobre mi pedido ' + pedido + ':\n\n';
 
   // Con sesión iniciada, el email de la cuenta
   const session = typeof readSession === 'function' ? readSession() : null;

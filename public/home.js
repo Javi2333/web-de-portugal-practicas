@@ -140,6 +140,13 @@
             </div>
           </article></li>`;
       }).join('');
+      // Etiqueta junto al antetítulo: "−X %" o "hasta −X %" si los descuentos varían
+      const pcts = offers.map(o => Number(o.pct) || 0).filter(n => n > 0);
+      if (pcts.length) {
+        const max = Math.max(...pcts), tag = document.getElementById('hmOffersStat');
+        tag.textContent = (pcts.some(n => n !== max) ? 'hasta ' : '') + `−${max} %`;
+        tag.hidden = false;
+      }
       offersSection.hidden = false;
     });
   }

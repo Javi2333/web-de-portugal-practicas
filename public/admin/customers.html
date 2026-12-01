@@ -23,44 +23,59 @@
   <div class="admin-main">
     <div class="admin-topbar">
       <div class="admin-topbar-left">
-        <button class="sidebar-toggle-btn" onclick="openSidebar()">
+        <button class="sidebar-toggle-btn" onclick="openSidebar()" aria-label="Abrir menú">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
           </svg>
         </button>
-        <span class="admin-page-title">Clientes</span>
+        <span class="admin-page-title">Clientes y tarifas</span>
       </div>
     </div>
 
     <div class="admin-content">
+      <p class="cu-intro">
+        Cada cliente tiene una <strong>tarifa</strong>. Al cambiarla, ese cliente verá en la tienda todos los precios con su descuento
+        y se le cobrará con él. Pulsa una tarifa para ver solo a sus clientes.
+      </p>
+
+      <div class="cu-tariffs" id="tariffCards" role="group" aria-label="Filtrar por tarifa"></div>
+
       <div class="admin-filters">
-        <input type="search" class="admin-search" id="customerSearch" placeholder="Buscar por email o nombre…" oninput="filterCustomers()"/>
-        <select class="admin-select" id="roleFilter" onchange="filterCustomers()">
-          <option value="">Todos los roles</option>
-          <option value="customer">Cliente</option>
-          <option value="admin">Admin</option>
-        </select>
+        <input type="search" class="admin-search" id="customerSearch" placeholder="Buscar por nombre, email o teléfono…" oninput="filterCustomers()" aria-label="Buscar clientes"/>
       </div>
 
       <div class="admin-card">
         <div class="admin-table-wrap">
-          <table class="admin-table">
+          <table class="admin-table cu-table">
             <thead>
               <tr>
-                <th>Usuario</th>
-                <th>Email</th>
+                <th>Cliente</th>
                 <th>Teléfono</th>
-                <th>Rol</th>
-                <th>Registro</th>
-                <th>Acciones</th>
+                <th>Tarifa</th>
+                <th>Alta</th>
               </tr>
             </thead>
             <tbody id="customersBody">
-              <tr><td colspan="6" style="text-align:center;padding:32px;color:var(--text-muted)">Cargando…</td></tr>
+              <tr><td colspan="4" style="text-align:center;padding:32px;color:var(--text-muted)">Cargando…</td></tr>
             </tbody>
           </table>
         </div>
       </div>
+
+      <details class="cu-help">
+        <summary>¿Cómo funcionan las tarifas?</summary>
+        <ul>
+          <li>El descuento se aplica a <strong>todos los productos</strong> y se ve en la tienda en cuanto el cliente vuelve a cargar una página.</li>
+          <li>Si un producto está <strong>en oferta</strong>, no se suman: se aplica el descuento mayor (la oferta o la tarifa).</li>
+          <li>El cliente necesita <strong>iniciar sesión</strong> para ver y pagar con su tarifa. Sin sesión ve los precios normales.</li>
+          <li><strong>Administrador</strong> no es una tarifa: da acceso a este panel. Dáselo solo a personas de la empresa.</li>
+          <li>Para dar una tarifa a alguien nuevo, pídele que se <strong>registre</strong> en la web: aparecerá aquí al momento.</li>
+          <li><strong>Email sin confirmar:</strong> se ha registrado pero no ha pulsado el enlace del correo, así que todavía no puede iniciar sesión.
+            Puedes darle una tarifa igualmente y, si le conoces, pulsar <strong>Confirmar email</strong> para que pueda entrar ya.
+            Sin iniciar sesión puede comprar, pero como invitado y sin su descuento.</li>
+        </ul>
+        <div id="roleIdList" class="cu-ids"></div>
+      </details>
     </div>
   </div>
 </div>
@@ -69,6 +84,9 @@
 <script src="admin.js"></script>
 <script>
 let _allCustomers = [];
+let _roles = [];
+let _roleFilter = '';
+const _myId = (_getSession() || {}).user?.id;
 
 document.addEventListener('DOMContentLoaded', async () => {
   renderSidebar('customers');
@@ -79,70 +97,198 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadCustomers();
 });
 
+function roleById(id) { return _roles.find(r => r.id === id); }
+function roleText(r) { return r.discount ? `${r.label} · −${r.discount} %` : r.label; }
+
 async function loadCustomers() {
   const tbody = document.getElementById('customersBody');
   try {
-    _allCustomers = await adminGetCustomers() || [];
+    const [roles, customers] = await Promise.all([adminGetRoles(), adminGetCustomers()]);
+    _roles = roles || [];
+    _allCustomers = customers || [];
+    renderTariffCards();
+    renderRoleIds();
     filterCustomers();
-  } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="6" style="padding:24px;text-align:center;color:#ff6666">Error: ${e.message}</td></tr>`;
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="4" style="padding:24px;text-align:center;color:#ff6666">No se pudieron cargar los clientes: ${escAdmin(e.message)}</td></tr>`;
   }
 }
 
+// Tarjetas de resumen: cuántos clientes hay en cada tarifa. Sirven también de filtro.
+function renderTariffCards() {
+  const count = id => _allCustomers.filter(c => (c.role || 'customer') === id).length;
+  const cards = [{ id: '', label: 'Todos', discount: null, n: _allCustomers.length }]
+    .concat(_roles.map(r => ({ ...r, n: count(r.id) })));
+  document.getElementById('tariffCards').innerHTML = cards.map(c => `
+    <button type="button" class="cu-tariff${c.id === _roleFilter ? ' is-active' : ''}${c.id === 'admin' ? ' is-admin' : ''}"
+            aria-pressed="${c.id === _roleFilter}" onclick="setRoleFilter('${c.id}')">
+      <span class="cu-tariff-name">${escAdmin(c.label)}</span>
+      <span class="cu-tariff-pct">${c.discount ? '−' + c.discount + ' %' : (c.id === 'admin' ? 'Acceso al panel' : (c.id ? 'Sin descuento' : 'Clientes'))}</span>
+      <span class="cu-tariff-n">${c.n}</span>
+    </button>`).join('');
+}
+
+function setRoleFilter(id) {
+  _roleFilter = id;
+  renderTariffCards();
+  filterCustomers();
+}
+
+// Nombres internos de los roles (los que se guardan en Supabase)
+function renderRoleIds() {
+  document.getElementById('roleIdList').innerHTML =
+    '<p>Nombres internos (columna <code>role</code> de la tabla <code>profiles</code> en Supabase):</p>' +
+    '<table><tbody>' + _roles.map(r =>
+      `<tr><td><code>${escAdmin(r.id)}</code></td><td>${escAdmin(r.label)}</td><td>${r.discount ? '−' + r.discount + ' %' : '—'}</td></tr>`
+    ).join('') + '</tbody></table>';
+}
+
 function filterCustomers() {
-  const q = document.getElementById('customerSearch').value.toLowerCase();
-  const r = document.getElementById('roleFilter').value;
+  const q = document.getElementById('customerSearch').value.trim().toLowerCase();
   const filtered = _allCustomers.filter(c => {
-    const matchQ = !q || (c.email||'').toLowerCase().includes(q) || (c.full_name||'').toLowerCase().includes(q);
-    const matchR = !r || c.role === r;
+    const matchQ = !q || [c.email, c.full_name, c.phone].some(v => (v || '').toLowerCase().includes(q));
+    const matchR = !_roleFilter || (c.role || 'customer') === _roleFilter;
     return matchQ && matchR;
   });
   renderCustomersTable(filtered);
 }
 
+function roleSelect(c) {
+  const current = c.role || 'customer';
+  const isMe = c.id === _myId;
+  const known = roleById(current);
+  const opt = r => `<option value="${escAdmin(r.id)}"${r.id === current ? ' selected' : ''}>${escAdmin(roleText(r))}</option>`;
+  const tarifas = _roles.filter(r => r.group !== 'acceso');
+  const acceso  = _roles.filter(r => r.group === 'acceso');
+  return `
+    <select class="admin-select cu-role${current === 'admin' ? ' is-admin' : (known && known.discount ? ' has-discount' : '')}"
+            data-id="${escAdmin(c.id)}" data-current="${escAdmin(current)}"
+            aria-label="Tarifa de ${escAdmin(c.full_name || c.email || 'cliente')}"
+            ${isMe ? 'disabled title="No puedes cambiar tu propio rol"' : ''}
+            onchange="askRoleChange(this)">
+      ${known ? '' : `<option value="${escAdmin(current)}" selected>Desconocido (${escAdmin(current)})</option>`}
+      <optgroup label="Tarifas de precio">${tarifas.map(opt).join('')}</optgroup>
+      <optgroup label="Acceso">${acceso.map(opt).join('')}</optgroup>
+    </select>
+    ${isMe ? '<span class="cu-me">Tú</span>' : ''}`;
+}
+
 function renderCustomersTable(customers) {
   const tbody = document.getElementById('customersBody');
   if (!customers.length) {
-    tbody.innerHTML = `<tr><td colspan="6"><div class="admin-empty">
+    tbody.innerHTML = `<tr><td colspan="4"><div class="admin-empty">
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-      <p>Sin clientes</p></div></td></tr>`;
+      <p>${_allCustomers.length ? 'Ningún cliente coincide con la búsqueda' : 'Todavía no hay clientes registrados'}</p></div></td></tr>`;
     return;
   }
   tbody.innerHTML = customers.map(c => {
-    const initials = (c.full_name || c.email || '?').charAt(0).toUpperCase();
-    const roleBadge = c.role === 'admin'
-      ? `<span class="badge badge-purple">Admin</span>`
-      : `<span class="badge badge-blue">Cliente</span>`;
+    const initials = escAdmin((c.full_name || c.email || '?').charAt(0).toUpperCase());
     return `<tr>
       <td>
-        <div style="display:flex;align-items:center;gap:10px">
+        <div class="cu-user">
           <div class="admin-user-avatar" style="width:32px;height:32px;font-size:0.75rem">${initials}</div>
-          <span class="text-bold">${c.full_name || '—'}</span>
+          <div>
+            <div class="text-bold">${escAdmin(c.full_name || 'Sin nombre')}</div>
+            <div class="text-muted cu-email">${escAdmin(c.email || '—')}</div>
+            ${c.email_confirmed === false ? `
+            <div class="cu-unconfirmed">
+              <span class="badge badge-amber" title="Se ha registrado pero no ha pulsado el enlace del email. No puede iniciar sesión.">Email sin confirmar</span>
+              <button type="button" class="cu-confirm-btn" onclick="confirmEmail('${escAdmin(c.id)}')">Confirmar email</button>
+            </div>` : ''}
+          </div>
         </div>
       </td>
-      <td class="text-muted">${c.email || '—'}</td>
-      <td class="text-muted">${c.phone || '—'}</td>
-      <td>${roleBadge}</td>
+      <td class="text-muted">${c.phone ? `<a class="cu-phone" href="tel:${escAdmin(c.phone.replace(/\s+/g, ''))}">${escAdmin(c.phone)}</a>` : '—'}</td>
+      <td class="cu-role-cell">${roleSelect(c)}</td>
       <td class="text-muted">${fmtDate(c.created_at)}</td>
-      <td>
-        <div class="cell-actions">
-          ${c.role !== 'admin'
-            ? `<button class="btn-admin btn-admin-ghost" style="font-size:0.78rem;padding:5px 10px" onclick="changeRole('${c.id}','admin')">Hacer admin</button>`
-            : `<button class="btn-admin btn-admin-danger" style="font-size:0.78rem;padding:5px 10px" onclick="changeRole('${c.id}','customer')">Quitar admin</button>`}
-        </div>
-      </td>
     </tr>`;
   }).join('');
 }
 
-async function changeRole(userId, newRole) {
-  const label = newRole === 'admin' ? 'admin' : 'cliente';
-  if (!confirm('¿Cambiar rol del usuario a ' + label + '?')) return;
-  try {
-    await adminUpdateUserRole(userId, newRole);
-    showToast('Rol actualizado a ' + label, 'success');
-    await loadCustomers();
-  } catch(e) { showToast('Error: ' + e.message, 'error'); }
+// Confirmar el email desde el panel (p. ej. si al cliente no le llega el correo)
+function confirmEmail(userId) {
+  const c = _allCustomers.find(x => x.id === userId) || {};
+  const who = escAdmin(c.full_name || c.email || 'este cliente');
+  showModal('Confirmar email', `
+    <p class="cu-text">Vas a confirmar el email de <strong>${who}</strong>${c.email && c.full_name ? ` (${escAdmin(c.email)})` : ''}.</p>
+    <p class="cu-text">Podrá iniciar sesión con su contraseña sin pulsar el enlace del correo de registro. Hazlo solo si conoces a este cliente
+    y el email es correcto.</p>`, async () => {
+      const btn = document.getElementById('modalSaveBtn');
+      btn.disabled = true; btn.textContent = 'Confirmando…';
+      try {
+        await adminConfirmEmail(userId);
+        c.email_confirmed = true;
+        closeModal();
+        showToast('Email confirmado: ' + who + ' ya puede iniciar sesión', 'success');
+        filterCustomers();
+      } catch (e) {
+        btn.disabled = false; btn.textContent = 'Confirmar email';
+        showToast('No se pudo confirmar: ' + escAdmin(e.message), 'error');
+      }
+    }, 'Confirmar email');
+}
+
+// Confirmación con la explicación de lo que cambia para el cliente.
+function askRoleChange(select) {
+  const userId = select.dataset.id;
+  const from = roleById(select.dataset.current);
+  const to = roleById(select.value);
+  const c = _allCustomers.find(x => x.id === userId) || {};
+  const who = escAdmin(c.full_name || c.email || 'este cliente');
+  const revert = () => { select.value = select.dataset.current; };
+
+  let effect;
+  if (to.id === 'admin') {
+    effect = `<p class="cu-warn"><strong>Atención:</strong> ${who} podrá entrar en este panel y ver y modificar pedidos, productos y clientes. Dáselo solo a personas de la empresa.</p>`;
+  } else if (from && from.id === 'admin') {
+    effect = `<p>${who} dejará de tener acceso al panel de administración.${to.discount ? ` Verá los precios con un <strong>−${to.discount} %</strong>.` : ''}</p>`;
+  } else if (to.discount) {
+    effect = `<p>A partir de ahora ${who} verá <strong>todos los precios con un −${to.discount} %</strong> y pagará con ese descuento cuando compre con su cuenta.</p>`;
+  } else {
+    effect = `<p>${who} volverá a ver los <strong>precios normales</strong>, sin descuento.</p>`;
+  }
+
+  // Sin el email confirmado no puede iniciar sesión, y sin sesión no ve ni paga con su tarifa
+  const askConfirm = c.email_confirmed === false && to.id !== 'customer';
+  const confirmBox = askConfirm ? `
+    <label class="cu-check">
+      <input type="checkbox" id="cuAlsoConfirm" checked>
+      <span><strong>Confirmar también su email.</strong> Aún no ha pulsado el enlace del correo de registro y no puede iniciar sesión.
+      Márcalo si conoces a este cliente: podrá entrar ya y comprar con su tarifa.</span>
+    </label>` : '';
+
+  showModal('Cambiar tarifa', `
+    <div class="cu-change">
+      <span class="cu-change-role">${escAdmin(from ? roleText(from) : select.dataset.current)}</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <span class="cu-change-role is-new">${escAdmin(roleText(to))}</span>
+    </div>
+    ${effect}${confirmBox}`, async () => {
+      const btn = document.getElementById('modalSaveBtn');
+      const alsoConfirm = askConfirm && document.getElementById('cuAlsoConfirm').checked;
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      try {
+        await adminUpdateUserRole(userId, to.id);
+        c.role = to.id;
+        if (alsoConfirm) {
+          try { await adminConfirmEmail(userId); c.email_confirmed = true; }
+          catch (e) { showToast('Tarifa guardada, pero no se pudo confirmar el email: ' + escAdmin(e.message), 'error'); }
+        }
+        closeModal();
+        showToast(`${escAdmin(c.full_name || c.email || 'Cliente')}: ${escAdmin(roleText(to))}`, 'success');
+        renderTariffCards();
+        filterCustomers();
+      } catch (e) {
+        btn.disabled = false; btn.textContent = 'Confirmar cambio';
+        showToast('No se pudo cambiar: ' + escAdmin(e.message), 'error');
+      }
+    }, 'Confirmar cambio');
+
+  // Si se cierra sin confirmar, el desplegable vuelve a su valor
+  const overlay = document.getElementById('adminModalOverlay');
+  new MutationObserver((_, obs) => {
+    if (!document.body.contains(overlay)) { if (c.role !== to.id) revert(); obs.disconnect(); }
+  }).observe(document.body, { childList: true });
 }
 </script>
 </body>
