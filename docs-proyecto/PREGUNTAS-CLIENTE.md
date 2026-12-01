@@ -2,6 +2,50 @@
 
 Para dejar la web coherente y legal. Anotar aquí las respuestas.
 
+## Respuestas del cliente (llamada del 2026-12-01)
+
+### Decidido
+| Tema | Decisión |
+|---|---|
+| Zona de envío | Solo Europa. |
+| Coste de envío | **0 € en la península** si el letrero mide **menos de 224 cm**. Fuera de la península (Canarias incluida) se cobra; importe **por definir**. |
+| Gran formato | **≥ 224 cm → presupuesto aparte** (antes era ≥ 290 cm). |
+| Plazo | **3-5 días**; los personalizados tardan más. |
+| Pagos | Todos los medios posibles. |
+| IVA | Precios de catálogo **sin IVA**; el IVA se suma en el pago. Las facturas las hace la empresa. Probar más adelante la factura automática (sin descartar). |
+| Devoluciones | Personalizados: **sin devolución**. Productos en existencias: **14 días**. |
+| Garantía | **3 años** para particulares, **2 años** para profesionales. |
+| Tarifas | Correctas tal como están. |
+| Marca | **ledparatodos**. Dominio **ledparatodos.com** (comprado, falta confirmarlo). |
+
+### Pendiente del cliente
+- Precio del envío fuera de la península (por zonas: Baleares, Canarias, Portugal, resto de Europa).
+- Q8: precios y ofertas definitivos, producto 35, producto 43 y si algún letrero lleva Bluetooth.
+- Si usarán Google Analytics o píxel de Meta (cambia el banner de cookies).
+- Confirmar el dominio.
+- Quién paga el envío de las devoluciones.
+- Por email: razón social, CIF, domicilio, Registro Mercantil, email y teléfono, horario, redes, PDF de Farmacias y Vehículos, fotos, DNS y cuentas.
+
+### Dudas que salen de las respuestas (aclarar con el cliente)
+1. **¿Portugal cuenta como "península"?** Geográficamente sí. ¿Envío gratis a Portugal o se cobra?
+2. **¿Qué son "224 cm"?** La web mide el gran formato **sumando las medidas** (ancho + alto). ¿224 cm es el ancho o la suma?
+3. **Envío fuera de la península mientras no haya precio:** ¿lo tratamos como "presupuesto aparte" (igual que el gran formato) o no se deja comprar?
+4. **Precios sin IVA:** a un particular hay que mostrarle el precio final con IVA (ley de consumidores). Propuesta: mostrar "X € + IVA" y al lado o en el carrito el total con IVA. Los profesionales pueden ver solo la base.
+5. **IVA en Europa:** a particulares de otros países se les aplica el IVA de su país (régimen OSS). A empresas con NIF-IVA europeo se vende sin IVA (inversión del sujeto pasivo). Canarias va sin IVA español (IGIC en destino). Hay que confirmarlo con su gestoría.
+6. **"Todos los pagos":** Stripe permite tarjeta, Apple/Google Pay, PayPal y transferencia SEPA. **Bizum no lo ofrece Stripe** (requiere TPV del banco, Redsys). ¿Bizum es imprescindible?
+7. **Factura automática (prueba futura):** desde 2027 los programas de facturación deben cumplir **Verifactu**. Hay que tenerlo en cuenta si la hacemos nosotros.
+
+### Cambios en la web que salen de esto
+- [ ] Umbral de gran formato 290 → 224 cm (`server/lib/pricing.js` y `public/main.js`, según la duda 2).
+- [ ] Envío por zona: 0 € en la península (< 224 cm); otras zonas "a consultar" hasta tener precios. Baleares/Canarias/Ceuta/Melilla se distinguen por código postal (07, 35, 38, 51, 52).
+- [x] (2026-12-01) Países del checkout: solo UE (27), validado también en el servidor. **Ojo:** el envío sigue saliendo a 0 € para todos hasta hacer el punto anterior.
+- [x] (2026-12-01) Plazo "3-5 días" en la cabecera, la portada y la ficha.
+- [x] (2026-12-01) Garantía 3 años (2 profesionales) en la cabecera, portada, ficha, carrito y `products-data.js`. **Falta en Supabase:** las descripciones de los productos que dicen "2 años de garantía".
+- [x] (2026-12-01) Términos: garantía 3/2 años, envíos, plazo, 14 días, personalizados sin devolución. Aviso legal: dominio ledparatodos.com. Sin tocar: el apartado de pagos (PayPal y transferencia se activarán).
+- [ ] Precios sin IVA + IVA en el checkout (Stripe), con el precio final visible (duda 4).
+- [ ] Activar en Stripe PayPal y transferencia (y Apple/Google Pay).
+- [ ] Más adelante: prueba de factura automática.
+
 ## Versión corta para la llamada (2026-12-01)
 
 **Envíos** (lo más confuso ahora mismo en la web)

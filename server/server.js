@@ -71,6 +71,13 @@ function cleanText(value, max, { multiline = false } = {}) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Países a los que se envía (Unión Europea). Misma lista que el <select> de public/checkout.html.
+const EU_COUNTRIES = new Set([
+  'España', 'Portugal', 'Alemania', 'Austria', 'Bélgica', 'Bulgaria', 'Chipre', 'Croacia', 'Dinamarca',
+  'Eslovaquia', 'Eslovenia', 'Estonia', 'Finlandia', 'Francia', 'Grecia', 'Hungría', 'Irlanda', 'Italia',
+  'Letonia', 'Lituania', 'Luxemburgo', 'Malta', 'Países Bajos', 'Polonia', 'República Checa', 'Rumanía', 'Suecia'
+]);
+
 // Datos del cliente del checkout → campos validados. Lanza PricingError (400) si falta algo.
 function parseCustomer(body) {
   const c = body.customer || {};
@@ -99,6 +106,9 @@ function parseCustomer(body) {
   if (!customer.address.postcode) missing.push('código postal');
   if (!customer.address.province) missing.push('provincia');
   if (missing.length) throw new PricingError('Faltan datos del pedido: ' + missing.join(', ') + '.');
+  if (!EU_COUNTRIES.has(customer.address.country)) {
+    throw new PricingError('Solo enviamos a países de la Unión Europea. Para otros destinos, contacta con nosotros.');
+  }
   return customer;
 }
 

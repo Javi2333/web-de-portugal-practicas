@@ -13,10 +13,50 @@ function _getSession() {
   try { return JSON.parse(sessionStorage.getItem('sb_session')); } catch { return null; }
 }
 
+// El token de Supabase caduca a la hora. Si el panel lleva abierto más tiempo, todas las llamadas
+// fallaban con "Sesión no válida o caducada" (p. ej. al cambiar la tarifa de un cliente).
+// Antes de cada llamada se renueva con el refresh_token si caduca en menos de un minuto
+// (misma lógica que getFreshSession de main.js, mismo formato de sesión).
+let _refreshing = null;
+function _tokenExp(token) {
+  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp || 0; }
+  catch { return 0; }
+}
+async function _freshSession() {
+  const s = _getSession();
+  if (!s || !s.access_token) return null;
+  if (_tokenExp(s.access_token) - 60 > Date.now() / 1000) return s;
+  if (!s.refresh_token) return null;
+  if (!_refreshing) {
+    _refreshing = (async () => {
+      const res = await fetch(_SB_AUTH + '/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { 'apikey': _SB_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: s.refresh_token })
+      });
+      if (!res.ok) return null;
+      const a = await res.json();
+      const data = { access_token: a.access_token, refresh_token: a.refresh_token, user: { id: a.user.id, email: a.user.email } };
+      sessionStorage.setItem('sb_session', JSON.stringify(data));
+      return data;
+    })().catch(() => s).finally(() => { _refreshing = null; });
+  }
+  return _refreshing;
+}
+// Token válido para las llamadas; si la sesión ya no se puede renovar, vuelve al login.
+async function _authToken() {
+  const s = await _freshSession();
+  if (!s) {
+    sessionStorage.removeItem('sb_session');
+    window.location.href = '../login.html?next=admin';
+    throw new Error('La sesión ha caducado. Vuelve a iniciar sesión.');
+  }
+  return s.access_token;
+}
+
 // Fetch autenticado con el JWT del usuario
 async function _sbFetch(path, opts = {}) {
-  const session = _getSession();
-  const token = session ? session.access_token : _SB_KEY;
+  const token = await _authToken();
   const res = await fetch(_SB_REST + path, {
     ...opts,
     headers: {
@@ -238,8 +278,7 @@ async function adminGetProductById(id) {
 }
 
 async function adminUpdateProduct(id, fields) {
-  const session = _getSession();
-  const token = session ? session.access_token : null;
+  const token = await _authToken();
   const res = await fetch('/admin/update-product/' + id, {
     method: 'PATCH',
     headers: {
@@ -274,7 +313,7 @@ async function adminCreateVariant(data) {
 async function adminDeleteVariant(id) {
   const res = await fetch(_SB_REST + '/product_variants?id=eq.' + id, {
     method: 'DELETE',
-    headers: { 'apikey': _SB_KEY, 'Authorization': 'Bearer ' + (_getSession()?.access_token || _SB_KEY) }
+    headers: { 'apikey': _SB_KEY, 'Authorization': 'Bearer ' + await _authToken() }
   });
   if (!res.ok) throw new Error('Error al eliminar variante');
 }
@@ -311,9 +350,8 @@ async function adminEmailStatus(emailId) {
 }
 
 async function adminGetOrderItems(orderId) {
-  const session = _getSession();
   const res = await fetch('/api/order-items/' + orderId, {
-    headers: { 'Authorization': 'Bearer ' + (session ? session.access_token : '') }
+    headers: { 'Authorization': 'Bearer ' + await _authToken() }
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -342,12 +380,12 @@ async function adminConfirmEmail(userId) {
 
 // Llamadas al servidor propio con el token del admin (rutas protegidas con requireAdmin).
 async function _adminApi(path, opts = {}) {
-  const session = _getSession();
+  const token = await _authToken();
   const res = await fetch(path, {
     ...opts,
     headers: {
       'Content-Type':  'application/json',
-      'Authorization': 'Bearer ' + (session ? session.access_token : ''),
+      'Authorization': 'Bearer ' + token,
       ...(opts.headers || {})
     }
   });

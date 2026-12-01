@@ -115,7 +115,7 @@
     { href: 'contacto.html',      label: 'Contacto' }
   ];
 
-  const USPS = ['Envío en 24-48 h a toda España', '2 años de garantía', 'Fabricantes de letreros LED'];
+  const USPS = ['Envío gratis en península · 3-5 días', '3 años de garantía', 'Fabricantes de letreros LED'];
 
   // Resuelve ?sector=…&sub=… o ?tipo=… a un grupo con sus ids (lo usa main.js en produtos.html)
   function resolveFilter(params) {

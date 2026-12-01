@@ -88,9 +88,8 @@ async function loadDetail() {
 }
 
 async function fetchOrderItems(orderId) {
-  const session = _getSession();
   const res = await fetch('/api/order-items/' + orderId, {
-    headers: { 'Authorization': 'Bearer ' + (session ? session.access_token : '') }
+    headers: { 'Authorization': 'Bearer ' + await _authToken() }
   });
   if (!res.ok) {
     const d = await res.json().catch(() => ({}));

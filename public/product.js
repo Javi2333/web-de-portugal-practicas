@@ -310,10 +310,10 @@
     const pixSep = tags.includes('P5') ? 5 : tags.includes('P6') ? 6 : 10;
     const pixDens = pixSep === 5 ? '40.000' : pixSep === 6 ? '27.777' : '10.000';
     const rows = tags.includes('Accesorio')
-      ? [['Descripción', esc(prod.desc)], ['Garantía', '2 Años']]
+      ? [['Descripción', esc(prod.desc)], ['Garantía', '3 años (2 años para profesionales)']]
       : [['Separación entre píxeles (mm)', pixSep], ['Densidad de píxeles (Puntos/m²)', pixDens], ['Pixel constitución', isFC ? 'Full Color RGB' : 'RGB'],
          ['Vida estimada', '100.000 Horas'], ['Brillo (Candelas/m²)', '&gt;2000'], ['Tensión', '220V'], ['Ángulo de visión', '120º / 60º'],
-         ['Temperatura de trabajo', '-20ºC — +70ºC'], ['Dimensiones (cm)', '*Consultar'], ['Certificados', 'CE-RHOS'], ['Garantía', '2 Años']];
+         ['Temperatura de trabajo', '-20ºC — +70ºC'], ['Dimensiones (cm)', '*Consultar'], ['Certificados', 'CE-RHOS'], ['Garantía', '3 años (2 años para profesionales)']];
     return `<table class="tab-specs-table"><tbody>${rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</tbody></table>`;
   }
 
@@ -381,8 +381,8 @@
               <a class="pd-ask" href="${quoteHref}">¿Necesitas otra medida o tienes dudas? Pide presupuesto sin compromiso</a>
 
               <ul class="pd-trust">
-                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Envío en 24-48 h a toda España</li>
-                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>2 años de garantía</li>
+                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Envío gratis en península · 3-5 días</li>
+                <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>3 años de garantía</li>
                 <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Pago seguro con tarjeta</li>
               </ul>
             </div>

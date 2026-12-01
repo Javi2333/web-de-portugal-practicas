@@ -369,6 +369,7 @@ if (/(^#|&)(access_token|error_description)=/.test(location.hash) && !/\/login\.
 (async function initUserState() {
     const session = await getFreshSession();
     if (!session) return;
+    refreshUserRole(session);
 
     const wrap = document.getElementById('navUserWrap');
     const btn  = document.getElementById('navUserBtn');
@@ -413,12 +414,30 @@ if (/(^#|&)(access_token|error_description)=/.test(location.hash) && !/\/login\.
         })
         .then(r => r.ok ? r.json() : null)
         .then(rows => {
-            if (rows && rows.length) {
-                if (rows[0].full_name) setAvatar(rows[0].full_name.charAt(0).toUpperCase());
-                sessionStorage.setItem('sb_user_role', rows[0].role || '');
-            }
+            if (rows && rows.length && rows[0].full_name) setAvatar(rows[0].full_name.charAt(0).toUpperCase());
         })
         .catch(() => {});
     }
 })();
+
+// La tarifa (rol) se lee de Supabase en cada página: si el admin la ha cambiado desde el panel,
+// el cliente la ve al momento, sin cerrar sesión. Si cambia respecto a la guardada y la página
+// ya pintó precios con la antigua, se recarga una vez para mostrarlos con el descuento nuevo.
+function refreshUserRole(session) {
+    if (!session.user || !session.user.id) return;
+    fetch(`${APP_CONFIG.SUPABASE_URL}/rest/v1/profiles?id=eq.${session.user.id}&select=role&limit=1`, {
+        headers: { 'apikey': APP_CONFIG.SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + session.access_token }
+    })
+    .then(r => r.ok ? r.json() : null)
+    .then(rows => {
+        if (!rows || !rows.length) return;
+        const role = rows[0].role || '';
+        const before = sessionStorage.getItem('sb_user_role');
+        sessionStorage.setItem('sb_user_role', role);
+        const oldPct = ROLE_DISCOUNTS[before || ''] || 0;
+        const newPct = ROLE_DISCOUNTS[role] || 0;
+        if (oldPct !== newPct) location.reload(); // tras recargar ya coinciden: no se repite
+    })
+    .catch(() => {});
+}
 
